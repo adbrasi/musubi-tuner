@@ -360,7 +360,23 @@ class PairedSliderDataset(torch.utils.data.Dataset):
             # Text cache uses stem without WxH dimensions:
             #   latent: {stem}_{W:04d}x{H:04d}_ltx2.safetensors
             #   text:   {stem}_ltx2_te.safetensors
+            #
+            # FIX (video datasets): for VIDEO items the latent stem also carries
+            # the frame-range token `_{crop_pos:05d}-{target_frame:03d}` appended
+            # by every frame_extraction mode (image_video_dataset.py:3562), while
+            # the text cache is written per source video WITHOUT it. The base
+            # video dataset accounts for this by splitting `tokens[:-3]`
+            # (image_video_dataset.py:3712) whereas images use `tokens[:-2]`
+            # (:2794). _LATENT_BASENAME_RE follows the IMAGE convention, so for
+            # videos the stem came out as e.g. `c_000_00000-057` and the lookup
+            # `c_000_00000-057_ltx2_te.safetensors` never exists -> every pair
+            # was skipped with "No text cache for ...". Strip the frame-range
+            # token as a fallback.
             te_basename = f"{stem}_ltx2_te.safetensors"
+            if not os.path.exists(os.path.join(self.text_cache_dir, te_basename)):
+                video_stem = re.sub(r"_\d{5}-\d{3}(?:-\d{2})?$", "", stem)
+                if video_stem != stem:
+                    te_basename = f"{video_stem}_ltx2_te.safetensors"
             te_path = os.path.join(self.text_cache_dir, te_basename)
             if not os.path.exists(te_path):
                 logger.warning("No text cache for %s, skipping", basename)
